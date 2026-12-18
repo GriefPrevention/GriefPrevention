@@ -1649,7 +1649,80 @@ class PlayerEventHandler implements Listener
         {
             event.setCancelled(true);
             GriefPrevention.sendMessage(player, TextMode.Err, noBuildReason);
+            return;
         }
+
+        //the eye that completes a ring makes vanilla break the nine blocks in the opening, dropping
+        //them, before filling the opening with portal blocks. cancelling that change afterwards
+        //because part of the portal is in a claim restores the blocks but keeps their drops on
+        //spigot (and on paper builds without the fix for leaked drops of reverted block changes),
+        //duplicating blocks like shulker boxes (#2684). so an eye which would complete a ring also
+        //needs build permission for the whole opening, checked here before vanilla runs at all.
+        for (Block openingBlock : endPortalOpeningCompletedBy(block))
+        {
+            noBuildReason = instance.allowBuild(player, openingBlock.getLocation(), Material.END_PORTAL_FRAME);
+            if (noBuildReason != null)
+            {
+                event.setCancelled(true);
+                GriefPrevention.sendMessage(player, TextMode.Err, noBuildReason);
+                return;
+            }
+        }
+    }
+
+    //lists the opening blocks a portal would fill once the given frame gets its eye, or an empty
+    //list if that eye would not complete a ring. frame facing is ignored, so this can name an
+    //opening vanilla would leave dark, but it never misses one vanilla would light.
+    //vanilla only lights level rings, so only those are considered.
+    private static List<Block> endPortalOpeningCompletedBy(Block frame)
+    {
+        List<Block> opening = new ArrayList<>();
+        World world = frame.getWorld();
+        int x = frame.getX();
+        int y = frame.getY();
+        int z = frame.getZ();
+        for (int offset = 0; offset < 3; offset++)
+        {
+            //the frame as part of the north, south, west or east side of the ring
+            addOpeningIfRingComplete(opening, world, x - offset, y, z + 1, x, z);
+            addOpeningIfRingComplete(opening, world, x - offset, y, z - 3, x, z);
+            addOpeningIfRingComplete(opening, world, x + 1, y, z - offset, x, z);
+            addOpeningIfRingComplete(opening, world, x - 3, y, z - offset, x, z);
+        }
+        return opening;
+    }
+
+    private static void addOpeningIfRingComplete(List<Block> opening, World world, int minX, int y, int minZ, int frameX, int frameZ)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            if (!isEyedFrame(world, minX + i, y, minZ - 1, frameX, frameZ)
+                    || !isEyedFrame(world, minX + i, y, minZ + 3, frameX, frameZ)
+                    || !isEyedFrame(world, minX - 1, y, minZ + i, frameX, frameZ)
+                    || !isEyedFrame(world, minX + 3, y, minZ + i, frameX, frameZ))
+            {
+                return;
+            }
+        }
+
+        for (int dx = 0; dx < 3; dx++)
+        {
+            for (int dz = 0; dz < 3; dz++)
+            {
+                opening.add(world.getBlockAt(minX + dx, y, minZ + dz));
+            }
+        }
+    }
+
+    //the frame receiving the eye counts as filled
+    private static boolean isEyedFrame(World world, int x, int y, int z, int frameX, int frameZ)
+    {
+        if (x == frameX && z == frameZ) return true;
+
+        Block block = world.getBlockAt(x, y, z);
+        return block.getType() == Material.END_PORTAL_FRAME
+                && block.getBlockData() instanceof org.bukkit.block.data.type.EndPortalFrame frameData
+                && frameData.hasEye();
     }
 
     //when a player interacts with the world
