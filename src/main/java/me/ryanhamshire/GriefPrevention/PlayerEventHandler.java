@@ -1490,7 +1490,6 @@ class PlayerEventHandler implements Listener
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     public void onPlayerBucketEmpty(PlayerBucketEmptyEvent bucketEvent)
     {
-        // Sneaking can place water beside a waterloggable block. Bukkit supplies the actual destination.
         Block block = bucketEvent.getBlock();
         if (!instance.claimsEnabledForWorld(block.getWorld())) return;
 
